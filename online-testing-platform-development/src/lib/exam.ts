@@ -3,19 +3,75 @@
  * ملاحظة: نسخة الطالب (Question) لا تحتوي على الإجابات الصحيحة، أما FullQuestion فللمعلم فقط.
  */
 
-export const SCHOOL = {
+/** بيانات الاختبار والمدرسة (يتحكم بها المعلم من لوحة المعلم). */
+export type ExamInfo = {
+  country: string;
+  ministry: string;
+  school: string;
+  subject: string;
+  grade: string;
+  year: string;
+  teacher: string;
+  examTitle: string;
+  /** أسماء الشعب التي يختار منها الطالب (مثل أ، ب، ج) */
+  sections: string[];
+};
+
+export const DEFAULT_INFO: ExamInfo = {
   country: "المملكة العربية السعودية",
   ministry: "وزارة التعليم",
-  name: "مدرسة العروس الابتدائية",
+  school: "مدرسة العروس الابتدائية",
   subject: "دراسات إسلامية",
   grade: "الثالث",
   year: "١٤٤٨هـ",
   teacher: "علي عبدالله راجحي",
   examTitle: "اختبار دراسات إسلامية ثالث",
-} as const;
+  sections: ["أ", "ب"],
+};
 
-export const SECTIONS = ["أ", "ب"] as const;
-export type SectionName = (typeof SECTIONS)[number];
+export const MAX_SECTIONS = 12;
+
+/** تحقق وتنظيف بيانات الاختبار القادمة من المعلم. */
+export function sanitizeInfo(raw: unknown): { ok: true; value: ExamInfo } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") return { ok: false, error: "بيانات غير صالحة" };
+  const b = raw as Record<string, unknown>;
+  const text = (k: string, max = 120) => (typeof b[k] === "string" ? (b[k] as string).replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+  const info: ExamInfo = {
+    country: text("country"),
+    ministry: text("ministry"),
+    school: text("school"),
+    subject: text("subject"),
+    grade: text("grade"),
+    year: text("year", 40),
+    teacher: text("teacher"),
+    examTitle: text("examTitle", 160),
+    sections: [],
+  };
+  const required: [keyof ExamInfo, string][] = [
+    ["school", "اسم المدرسة"],
+    ["subject", "المادة"],
+    ["grade", "الصف"],
+    ["teacher", "معلم المادة"],
+    ["examTitle", "عنوان الاختبار"],
+  ];
+  for (const [k, label] of required) {
+    if (!info[k]) return { ok: false, error: `حقل «${label}» مطلوب` };
+  }
+
+  const rawSections = Array.isArray(b.sections) ? b.sections : [];
+  const seen = new Set<string>();
+  for (const s of rawSections) {
+    const v = typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, 14) : "";
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      info.sections.push(v);
+    }
+  }
+  if (info.sections.length === 0) return { ok: false, error: "أضف شعبة واحدة على الأقل" };
+  if (info.sections.length > MAX_SECTIONS) return { ok: false, error: `الحد الأقصى ${MAX_SECTIONS} شعبة` };
+  return { ok: true, value: info };
+}
 
 export const OPTION_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و"] as const;
 export const TF_LABELS = ["خطأ", "صح"] as const; // 0 = خطأ ، 1 = صح
@@ -75,8 +131,60 @@ export type ExamSettings = {
 
 export const DEFAULT_SETTINGS: ExamSettings = { shuffleAnswers: true, showScore: true };
 
-export type ExamPublic = { parts: Part[]; questions: Question[]; totalMarks: number; settings: ExamSettings };
-export type ExamFull = { parts: Part[]; questions: FullQuestion[]; totalMarks: number; settings: ExamSettings };
+export type ExamPublic = { id: number; slug: string; parts: Part[]; questions: Question[]; totalMarks: number; settings: ExamSettings; info: ExamInfo };
+export type ExamFull = {
+  id: number;
+  slug: string;
+  isActive: boolean;
+  parts: Part[];
+  questions: FullQuestion[];
+  totalMarks: number;
+  settings: ExamSettings;
+  info: ExamInfo;
+};
+
+/** ملخص اختبار (لقائمة الاختبارات في لوحة المعلم وصفحة الاختيار) */
+export type ExamSummary = {
+  id: number;
+  slug: string;
+  title: string;
+  subject: string;
+  grade: string;
+  isActive: boolean;
+  questions: number;
+  submissions: number;
+};
+
+/** رابط الاختبار: أحرف لاتينية صغيرة وأرقام وشرطات، من 3 إلى 40 حرفاً */
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+
+export function randomSlug(): string {
+  return Math.random().toString(36).slice(2, 8).padEnd(6, "x");
+}
+
+/** دمج قيم قادمة من قاعدة البيانات مع القيم الافتراضية (حتى لا ينكسر شيء مع بيانات قديمة) */
+export function mergeInfo(v: Partial<ExamInfo> | null | undefined): ExamInfo {
+  const pick = (k: Exclude<keyof ExamInfo, "sections">): string => (typeof v?.[k] === "string" ? (v[k] as string) : DEFAULT_INFO[k]);
+  const sections = Array.isArray(v?.sections) ? v.sections.filter((x) => typeof x === "string" && x.trim()) : [];
+  return {
+    country: pick("country"),
+    ministry: pick("ministry"),
+    school: pick("school"),
+    subject: pick("subject"),
+    grade: pick("grade"),
+    year: pick("year"),
+    teacher: pick("teacher"),
+    examTitle: pick("examTitle"),
+    sections: sections.length ? sections : [...DEFAULT_INFO.sections],
+  };
+}
+
+export function mergeSettings(v: Partial<ExamSettings> | null | undefined): ExamSettings {
+  return {
+    shuffleAnswers: typeof v?.shuffleAnswers === "boolean" ? v.shuffleAnswers : DEFAULT_SETTINGS.shuffleAnswers,
+    showScore: typeof v?.showScore === "boolean" ? v.showScore : DEFAULT_SETTINGS.showScore,
+  };
+}
 
 /** نتيجة الطالب التي تُعرض له بعد الإرسال */
 export type StudentResult = {

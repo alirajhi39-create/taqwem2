@@ -6,10 +6,8 @@ import { SchoolHeader } from "@/components/SchoolHeader";
 import BlanksQuestion from "@/components/BlanksQuestion";
 import {
   OPTION_LETTERS,
-  SCHOOL,
   mixSeed,
   seededOrder,
-  SECTIONS,
   TF_LABELS,
   isAnswered,
   marksText,
@@ -17,7 +15,6 @@ import {
   type ExamPublic,
   type Question,
   type StudentResult,
-  type SectionName,
 } from "@/lib/exam";
 
 type Stage = "intro" | "exam" | "done";
@@ -25,7 +22,7 @@ type Stage = "intro" | "exam" | "done";
 type Draft = {
   stage: Stage;
   name: string;
-  section: SectionName | "";
+  section: string;
   answers: Record<string, AnswerValue>;
   startedAt: number | null;
   /** بذرة الخلط العشوائي لترتيب الخيارات لهذا الطالب */
@@ -34,8 +31,6 @@ type Draft = {
   doneName?: string;
   doneSection?: string;
 };
-
-const STORAGE_KEY = "islamic-exam-draft-v1";
 
 const EMPTY: Draft = { stage: "intro", name: "", section: "", answers: {}, startedAt: null };
 
@@ -113,7 +108,9 @@ function ScoreCard({ r }: { r: StudentResult }) {
 }
 
 export default function ExamClient({ exam }: { exam: ExamPublic }) {
-  const { questions, parts } = exam;
+  const { questions, parts, info } = exam;
+  // كل اختبار له مسودته الخاصة على جهاز الطالب
+  const STORAGE_KEY = `exam-draft-v2-${exam.id}`;
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const seed = draft.seed || 1;
   const shuffleOn = exam.settings.shuffleAnswers;
@@ -233,6 +230,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          examId: exam.id,
           name: draft.name,
           section: draft.section,
           answers: draft.answers,
@@ -288,7 +286,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
           <p className="mt-5 rounded-2xl bg-teal-50 px-4 py-3 text-sm leading-7 text-teal-900">
             بارك الله فيك وجزاك خيراً على اجتهادك
             <br />
-            ستظهر النتيجة للمعلم <b>{SCHOOL.teacher}</b> في لوحة المعلم.
+            ستظهر النتيجة للمعلم <b>{info.teacher}</b> في لوحة المعلم.
           </p>
           <button
             onClick={newStudent}
@@ -305,11 +303,11 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
   if (draft.stage === "intro") {
     return (
       <main className="mx-auto max-w-2xl px-4 py-5 sm:py-8">
-        <SchoolHeader />
+        <SchoolHeader info={info} />
 
         <section className="fade-up mt-4 overflow-hidden rounded-3xl bg-white shadow-xl shadow-teal-900/10 ring-1 ring-teal-900/10">
           <div className="bg-gradient-to-l from-teal-800 to-teal-600 px-6 py-6 text-center text-white">
-            <h1 className="text-2xl font-extrabold sm:text-3xl">{SCHOOL.examTitle}</h1>
+            <h1 className="text-2xl font-extrabold sm:text-3xl">{info.examTitle}</h1>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-sm">
               <span className="rounded-full bg-white/15 px-3 py-1">{questions.length} سؤالاً</span>
               <span className="rounded-full bg-white/15 px-3 py-1">الدرجة الكلية: {exam.totalMarks}</span>
@@ -337,8 +335,12 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
               <span className="mb-1.5 block text-sm font-bold text-slate-700">
                 الشعبة <span className="text-rose-600">*</span>
               </span>
-              <div className="grid grid-cols-2 gap-3">
-                {SECTIONS.map((s) => {
+              <div
+                className={`grid gap-3 ${
+                  info.sections.length <= 2 ? "grid-cols-2" : info.sections.length === 3 ? "grid-cols-3" : "grid-cols-3 sm:grid-cols-4"
+                }`}
+              >
+                {info.sections.map((s) => {
                   const active = draft.section === s;
                   return (
                     <button
@@ -346,7 +348,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
                       type="button"
                       onClick={() => setDraft((d) => ({ ...d, section: s }))}
                       aria-pressed={active}
-                      className={`rounded-2xl border-2 py-4 text-2xl font-extrabold transition active:scale-[0.98] ${
+                      className={`break-words rounded-2xl border-2 px-1 py-4 text-xl font-extrabold transition active:scale-[0.98] ${
                         active
                           ? "border-teal-700 bg-teal-700 text-white shadow-lg shadow-teal-700/25"
                           : "border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-400"
@@ -384,7 +386,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
 
         <footer className="mt-6 text-center text-xs text-slate-500">
           <p>
-            معلم المادة: <b>{SCHOOL.teacher}</b> — مع تمنياتنا لكم بالتوفيق والنجاح
+            معلم المادة: <b>{info.teacher}</b> — مع تمنياتنا لكم بالتوفيق والنجاح
           </p>
           <Link href="/teacher" className="mt-2 inline-block rounded-full px-3 py-1 font-semibold text-teal-800 underline-offset-4 hover:underline">
             دخول المعلم
@@ -421,8 +423,8 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
       </div>
 
       <main className="mx-auto max-w-2xl space-y-6 px-4 pt-5">
-        <SchoolHeader compact />
-        <h1 className="text-center text-xl font-extrabold text-teal-900 sm:text-2xl">{SCHOOL.examTitle}</h1>
+        <SchoolHeader info={info} compact />
+        <h1 className="text-center text-xl font-extrabold text-teal-900 sm:text-2xl">{info.examTitle}</h1>
 
         {parts.map((part) => (
           <section key={part.part} className="space-y-3">
@@ -525,7 +527,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
 
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
           <p className="text-center font-extrabold text-slate-800">انتهت الأسئلة</p>
-          <p className="mt-1 text-center text-sm text-slate-600">مع تمنياتنا لكم بالتوفيق والنجاح — معلم المادة: {SCHOOL.teacher}</p>
+          <p className="mt-1 text-center text-sm text-slate-600">مع تمنياتنا لكم بالتوفيق والنجاح — معلم المادة: {info.teacher}</p>
 
           {allAnswered ? (
             <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-center text-sm font-bold leading-7 text-emerald-800">

@@ -1,16 +1,16 @@
 import { formatDuration, type Analysis, type Scored } from "@/lib/analysis";
-import { SCHOOL, answerLabel, correctLabel, type ExamFull } from "@/lib/exam";
+import { answerLabel, correctLabel, type ExamFull, type ExamInfo } from "@/lib/exam";
 import { BandBars, DistributionChart, TopicBars, fmt, fmtDate } from "./ui";
 
-function PrintHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+function PrintHeader({ title, subtitle, info }: { title: string; subtitle?: string; info: ExamInfo }) {
   const today = fmtDate(new Date().toISOString());
   return (
     <div className="mb-3">
       <div className="grid grid-cols-3 items-center gap-2 rounded-lg border-2 border-slate-800 px-4 py-2 text-[11px] leading-6">
         <div className="font-bold">
-          <div>{SCHOOL.country}</div>
-          <div>{SCHOOL.ministry}</div>
-          <div>{SCHOOL.name}</div>
+          <div>{info.country}</div>
+          <div>{info.ministry}</div>
+          <div>{info.school}</div>
         </div>
         <div className="text-center">
           <div className="text-base font-extrabold">{title}</div>
@@ -18,10 +18,10 @@ function PrintHeader({ title, subtitle }: { title: string; subtitle?: string }) 
         </div>
         <div>
           <div>
-            <b>المادة:</b> {SCHOOL.subject}
+            <b>المادة:</b> {info.subject}
           </div>
           <div>
-            <b>الصف:</b> {SCHOOL.grade} &nbsp; <b>العام:</b> {SCHOOL.year}
+            <b>الصف:</b> {info.grade} &nbsp; <b>العام:</b> {info.year}
           </div>
           <div>
             <b>التاريخ:</b> <span className="ltr-num">{today}</span>
@@ -32,12 +32,12 @@ function PrintHeader({ title, subtitle }: { title: string; subtitle?: string }) 
   );
 }
 
-function SignatureBlock() {
+function SignatureBlock({ teacher }: { teacher: string }) {
   return (
     <div className="avoid-break mt-8 grid grid-cols-3 gap-6 text-center text-[11px]">
       <div>
         <div className="font-bold">معلم المادة</div>
-        <div className="mt-1">{SCHOOL.teacher}</div>
+        <div className="mt-1">{teacher}</div>
         <div className="mt-6 border-t border-slate-400 pt-1 text-slate-500">التوقيع</div>
       </div>
       <div>
@@ -75,7 +75,7 @@ export function PrintReport({
 
   return (
     <div className="text-[12px] text-slate-900">
-      <PrintHeader title="تقرير تحليل نتائج الاختبار" subtitle={`${SCHOOL.examTitle} — ${filterLabel}`} />
+      <PrintHeader title="تقرير تحليل نتائج الاختبار" subtitle={`${exam.info.examTitle} — ${filterLabel}`} info={exam.info} />
 
       {a.n === 0 ? (
         <p className="py-10 text-center text-base">لا توجد نتائج لعرضها.</p>
@@ -181,7 +181,7 @@ export function PrintReport({
           </div>
 
           <div className="page-break" />
-          <PrintHeader title="تحليل فقرات الاختبار" subtitle={`${SCHOOL.examTitle} — ${filterLabel}`} />
+          <PrintHeader title="تحليل فقرات الاختبار" subtitle={`${exam.info.examTitle} — ${filterLabel}`} info={exam.info} />
           <table className="w-full">
             <thead>
               <tr>
@@ -217,7 +217,7 @@ export function PrintReport({
           </table>
 
           <div className="page-break" />
-          <PrintHeader title="كشف درجات الطلاب" subtitle={`${SCHOOL.examTitle} — ${filterLabel}`} />
+          <PrintHeader title="كشف درجات الطلاب" subtitle={`${exam.info.examTitle} — ${filterLabel}`} info={exam.info} />
           <table className="w-full">
             <thead>
               <tr>
@@ -252,7 +252,7 @@ export function PrintReport({
               ))}
             </tbody>
           </table>
-          <SignatureBlock />
+          <SignatureBlock teacher={exam.info.teacher} />
         </>
       )}
     </div>
@@ -262,7 +262,7 @@ export function PrintReport({
 export function PrintStudent({ s, exam }: { s: Scored; exam: ExamFull }) {
   return (
     <div className="text-[12px] text-slate-900">
-      <PrintHeader title="تقرير نتيجة الطالب" subtitle={SCHOOL.examTitle} />
+      <PrintHeader title="تقرير نتيجة الطالب" subtitle={exam.info.examTitle} info={exam.info} />
 
       <table className="avoid-break mb-3 w-full">
         <tbody>
@@ -344,7 +344,7 @@ export function PrintStudent({ s, exam }: { s: Scored; exam: ExamFull }) {
           })}
         </tbody>
       </table>
-      <SignatureBlock />
+      <SignatureBlock teacher={exam.info.teacher} />
     </div>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookIcon } from "@/components/SchoolHeader";
 import { analyze, formatDuration, scoreSubmission, type RawSubmission, type Scored } from "@/lib/analysis";
-import { DEFAULT_SETTINGS, SCHOOL, SECTIONS, type ExamFull } from "@/lib/exam";
+import { DEFAULT_INFO, DEFAULT_SETTINGS, type ExamFull, type ExamSummary } from "@/lib/exam";
+import ExamSwitcher from "./ExamSwitcher";
+import InfoTab from "./InfoTab";
 import OverviewTab from "./OverviewTab";
 import { PrintReport, PrintStudent } from "./PrintViews";
 import QuestionManager from "./QuestionManager";
@@ -14,8 +16,8 @@ import StudentModal from "./StudentModal";
 import { fmtDate } from "./ui";
 
 type Status = "loading" | "login" | "ready" | "error";
-type Tab = "overview" | "results" | "questions" | "manage";
-type Filter = "all" | (typeof SECTIONS)[number];
+type Tab = "overview" | "results" | "questions" | "manage" | "info";
+type Filter = string; // "all" أو اسم شعبة
 type PrintMode = { kind: "report" } | { kind: "student"; id: number };
 
 const TABS: { id: Tab; label: string }[] = [
@@ -23,12 +25,22 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "results", label: "نتائج الطلاب" },
   { id: "questions", label: "تحليل الأسئلة" },
   { id: "manage", label: "إدارة الأسئلة" },
+  { id: "info", label: "بيانات الاختبار" },
 ];
 
 export default function TeacherApp() {
   const [status, setStatus] = useState<Status>("loading");
   const [subs, setSubs] = useState<RawSubmission[]>([]);
-  const [exam, setExam] = useState<ExamFull>({ parts: [], questions: [], totalMarks: 0, settings: DEFAULT_SETTINGS });
+  const [exam, setExam] = useState<ExamFull>({
+    id: 0,
+    slug: "",
+    isActive: true,
+    parts: [],
+    questions: [],
+    totalMarks: 0,
+    settings: DEFAULT_SETTINGS,
+    info: DEFAULT_INFO,
+  });
   const [tab, setTab] = useState<Tab>("overview");
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<Scored | null>(null);
@@ -37,6 +49,8 @@ export default function TeacherApp() {
   const [toast, setToast] = useState("");
   const [lastLoad, setLastLoad] = useState<string>("");
   const [errorDetail, setErrorDetail] = useState("");
+  const [exams, setExams] = useState<ExamSummary[]>([]);
+  const examIdRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -46,7 +60,7 @@ export default function TeacherApp() {
   const load = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
     try {
-      const res = await fetch("/api/teacher/results", { cache: "no-store" });
+      const res = await fetch(`/api/teacher/results${examIdRef.current ? `?exam=${examIdRef.current}` : ""}`, { cache: "no-store" });
       if (res.status === 401) {
         setStatus("login");
         return;
@@ -55,9 +69,16 @@ export default function TeacherApp() {
         const j = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
         throw new Error(j.detail ?? j.error ?? "failed");
       }
-      const data = (await res.json()) as { submissions: RawSubmission[]; exam: ExamFull };
+      const data = (await res.json()) as { submissions: RawSubmission[]; exam: ExamFull; exams: ExamSummary[] };
       setSubs(data.submissions);
       setExam(data.exam);
+      setExams(data.exams);
+      examIdRef.current = data.exam.id;
+      try {
+        localStorage.setItem("teacher-exam-id", String(data.exam.id));
+      } catch {
+        /* ignore */
+      }
       setLastLoad(new Date().toISOString());
       setStatus("ready");
     } catch (e) {
@@ -70,8 +91,22 @@ export default function TeacherApp() {
   }, [showToast]);
 
   useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem("teacher-exam-id"));
+      if (Number.isInteger(saved) && saved > 0) examIdRef.current = saved;
+    } catch {
+      /* ignore */
+    }
     void load();
   }, [load]);
+
+  function switchExam(id: number) {
+    if (id === examIdRef.current) return;
+    examIdRef.current = id;
+    setFilter("all");
+    setSelected(null);
+    void load();
+  }
 
   // تحديث تلقائي كل 30 ثانية
   useEffect(() => {
@@ -81,6 +116,13 @@ export default function TeacherApp() {
     }, 30000);
     return () => clearInterval(t);
   }, [status, load]);
+
+  // الشعب المعرّفة + أي شعبة قديمة وردت في النتائج
+  const sectionList = useMemo(() => {
+    const list = [...exam.info.sections];
+    for (const s of subs) if (!list.includes(s.section)) list.push(s.section);
+    return list;
+  }, [exam.info.sections, subs]);
 
   const scoredAll = useMemo(() => subs.map((s) => scoreSubmission(s, exam)), [subs, exam]);
   const scored = useMemo(() => (filter === "all" ? scoredAll : scoredAll.filter((s) => s.section === filter)), [scoredAll, filter]);
@@ -125,7 +167,7 @@ export default function TeacherApp() {
     if (subs.length === 0) return;
     if (!window.confirm(`سيتم حذف جميع النتائج (${subs.length}) نهائياً. هل أنت متأكد؟`)) return;
     if (!window.confirm("تأكيد أخير: لا يمكن التراجع عن حذف جميع النتائج.")) return;
-    const res = await fetch("/api/teacher/results?all=1", { method: "DELETE" });
+    const res = await fetch(`/api/teacher/results?all=1&exam=${exam.id}`, { method: "DELETE" });
     if (res.ok) {
       showToast("تم حذف جميع النتائج");
       void load(true);
@@ -160,7 +202,7 @@ export default function TeacherApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `نتائج-الاختبار-${filter === "all" ? "كل-الشعب" : "شعبة-" + filter}.csv`;
+    a.download = `نتائج-${exam.info.subject}-${filter === "all" ? "كل-الشعب" : "شعبة-" + filter}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -168,7 +210,7 @@ export default function TeacherApp() {
   }
 
   async function copyLink() {
-    const url = window.location.origin + "/";
+    const url = `${window.location.origin}/e/${exam.slug}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast("تم نسخ رابط الاختبار للطلاب ✓");
@@ -220,7 +262,7 @@ export default function TeacherApp() {
               <div>
                 <h1 className="text-lg font-extrabold leading-tight text-slate-900">لوحة المعلم</h1>
                 <p className="text-xs text-slate-500">
-                  {SCHOOL.examTitle} • {SCHOOL.name}
+                  {exam.info.examTitle} • {exam.info.school}
                 </p>
               </div>
             </div>
@@ -248,10 +290,24 @@ export default function TeacherApp() {
         </header>
 
         <main className="mx-auto max-w-7xl space-y-4 px-4 pt-4">
+          <ExamSwitcher
+            exams={exams}
+            exam={exam}
+            onSwitch={switchExam}
+            onChanged={() => void load(true)}
+            onCreated={(id) => {
+              examIdRef.current = id;
+              setFilter("all");
+              setTab("manage");
+              void load();
+            }}
+            notify={showToast}
+          />
+
           {/* الفلتر */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200">
-              {(["all", ...SECTIONS] as Filter[]).map((f) => {
+              {(["all", ...sectionList] as Filter[]).map((f) => {
                 const count = f === "all" ? scoredAll.length : scoredAll.filter((s) => s.section === f).length;
                 const active = filter === f;
                 return (
@@ -301,6 +357,18 @@ export default function TeacherApp() {
               />
             )}
             {tab === "questions" && <QuestionsTab a={analysis} exam={exam} />}
+            {tab === "info" && (
+              <InfoTab
+                key={exam.id}
+                exam={exam}
+                onSaved={() => void load(true)}
+                onDeleted={() => {
+                  examIdRef.current = null;
+                  void load();
+                }}
+                notify={showToast}
+              />
+            )}
             {tab === "manage" && (
               <QuestionManager exam={exam} submissionsCount={subs.length} onChanged={() => void load(true)} notify={showToast} />
             )}
@@ -370,7 +438,6 @@ function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
             <BookIcon className="h-11 w-11" />
           </div>
           <h1 className="text-xl font-extrabold">لوحة المعلم</h1>
-          <p className="mt-1 text-sm text-teal-100">{SCHOOL.name}</p>
         </div>
         <div className="space-y-4 p-6">
           <div>

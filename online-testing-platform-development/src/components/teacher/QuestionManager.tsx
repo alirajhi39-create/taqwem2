@@ -10,6 +10,7 @@ import {
   type ExamFull,
   type FullQuestion,
 } from "@/lib/exam";
+import ImportModal from "./ImportModal";
 import QuestionEditor from "./QuestionEditor";
 import { Card, EmptyState } from "./ui";
 
@@ -46,6 +47,7 @@ export default function QuestionManager({
   const [editor, setEditor] = useState<EditorState>(null);
   const [titleEdit, setTitleEdit] = useState<{ part: number; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   async function call(url: string, init: RequestInit, okMsg?: string): Promise<boolean> {
     setBusy(true);
@@ -84,7 +86,7 @@ export default function QuestionManager({
   function toggleSetting(key: "shuffleAnswers" | "showScore", value: boolean) {
     void call(
       "/api/teacher/settings",
-      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: value }) },
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ examId: exam.id, [key]: value }) },
       "تم حفظ الإعداد",
     );
   }
@@ -93,7 +95,7 @@ export default function QuestionManager({
     if (!titleEdit) return;
     const ok = await call(
       "/api/teacher/parts",
-      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(titleEdit) },
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ examId: exam.id, ...titleEdit }) },
       "تم حفظ عنوان القسم",
     );
     if (ok) setTitleEdit(null);
@@ -119,6 +121,12 @@ export default function QuestionManager({
               className="rounded-xl border-2 border-teal-700 px-4 py-2.5 text-sm font-extrabold text-teal-800 hover:bg-teal-50"
             >
               + قسم جديد
+            </button>
+            <button
+              onClick={() => setImportOpen(true)}
+              className="rounded-xl border-2 border-amber-500 bg-amber-50 px-4 py-2.5 text-sm font-extrabold text-amber-900 hover:bg-amber-100"
+            >
+              استيراد من ملف
             </button>
           </div>
         </div>
@@ -279,6 +287,18 @@ export default function QuestionManager({
           </section>
         );
       })}
+
+      {importOpen && (
+        <ImportModal
+          exam={exam}
+          onClose={() => setImportOpen(false)}
+          onImported={(n) => {
+            setImportOpen(false);
+            notify(`تم استيراد ${n} سؤالاً ✓`);
+            onChanged();
+          }}
+        />
+      )}
 
       {editor && (
         <QuestionEditor

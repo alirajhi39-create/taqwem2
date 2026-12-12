@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { ensureTables } from "@/db/ensure";
 import { submissions } from "@/db/schema";
 import { scoreSubmission } from "@/lib/analysis";
-import { SECTIONS, normalizeName, type Answers, type StudentResult } from "@/lib/exam";
-import { loadExamFull, withRetry } from "@/lib/exam-server";
+import { normalizeName, type Answers, type StudentResult } from "@/lib/exam";
+import { ExamNotFoundError, loadExamFull, parseExamId, withRetry } from "@/lib/exam-server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +16,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "بيانات غير صالحة" }, { status: 400 });
   }
 
-  const b = body as { name?: unknown; section?: unknown; answers?: unknown; durationSeconds?: unknown };
+  const b = body as { examId?: unknown; name?: unknown; section?: unknown; answers?: unknown; durationSeconds?: unknown };
+
+  const examId = parseExamId(b.examId);
+  if (!examId) return NextResponse.json({ error: "الاختبار غير محدد" }, { status: 400 });
 
   const name = typeof b.name === "string" ? normalizeName(b.name) : "";
   if (name.length < 3 || name.length > 80) {
@@ -25,14 +27,17 @@ export async function POST(req: Request) {
   }
 
   const section = typeof b.section === "string" ? b.section : "";
-  if (!(SECTIONS as readonly string[]).includes(section)) {
-    return NextResponse.json({ error: "يرجى اختيار الشعبة (أ أو ب)" }, { status: 400 });
-  }
 
   try {
-    const exam = await loadExamFull();
+    const exam = await loadExamFull(examId);
+    if (!exam.isActive) {
+      return NextResponse.json({ error: "هذا الاختبار مغلق حالياً ولا يستقبل إجابات" }, { status: 403 });
+    }
     if (exam.questions.length === 0) {
       return NextResponse.json({ error: "لا توجد أسئلة في الاختبار حالياً" }, { status: 400 });
+    }
+    if (!exam.info.sections.includes(section)) {
+      return NextResponse.json({ error: "يرجى اختيار الشعبة" }, { status: 400 });
     }
 
     // تنظيف الإجابات: نقبل فقط أسئلة موجودة وقيماً ضمن النطاق المسموح.
@@ -69,7 +74,13 @@ export async function POST(req: Request) {
       db
         .select({ id: submissions.id })
         .from(submissions)
-        .where(and(eq(submissions.section, section), sql`lower(${submissions.studentName}) = lower(${name})`))
+        .where(
+          and(
+            eq(submissions.examId, examId),
+            eq(submissions.section, section),
+            sql`lower(${submissions.studentName}) = lower(${name})`,
+          ),
+        )
         .limit(1),
     );
 
@@ -80,7 +91,7 @@ export async function POST(req: Request) {
       );
     }
 
-    await db.insert(submissions).values({ studentName: name, section, answers, durationSeconds: duration });
+    await db.insert(submissions).values({ examId, studentName: name, section, answers, durationSeconds: duration });
 
     // درجة الطالب (إن سمح المعلم بإظهارها)
     let result: StudentResult | undefined;
@@ -98,6 +109,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: true, answered: Object.keys(answers).length, result });
   } catch (err) {
+    if (err instanceof ExamNotFoundError) return NextResponse.json({ error: "الاختبار غير موجود" }, { status: 404 });
     console.error("submit failed", err);
     return NextResponse.json({ error: "تعذّر حفظ الإجابات، حاول مرة أخرى" }, { status: 500 });
   }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { ensureTables } from "@/db/ensure";
 import { questions } from "@/db/schema";
@@ -40,7 +40,7 @@ export async function PUT(req: Request, ctx: Ctx) {
       const siblings = await db
         .select({ id: questions.id })
         .from(questions)
-        .where(eq(questions.part, cur.part))
+        .where(and(eq(questions.examId, cur.examId), eq(questions.part, cur.part)))
         .orderBy(asc(questions.position), asc(questions.id));
       const ids = siblings.map((s) => s.id);
       const i = ids.indexOf(id);
@@ -59,7 +59,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     // ───── تعديل محتوى السؤال ─────
     const parsed = parseQuestionInput(body);
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    const target = await resolvePart(body);
+    const target = await resolvePart(cur.examId, body);
     if (!target.ok) return NextResponse.json({ error: target.error }, { status: 400 });
 
     let position = cur.position;
@@ -67,7 +67,7 @@ export async function PUT(req: Request, ctx: Ctx) {
       const last = await db
         .select({ position: questions.position })
         .from(questions)
-        .where(eq(questions.part, target.part))
+        .where(and(eq(questions.examId, cur.examId), eq(questions.part, target.part)))
         .orderBy(desc(questions.position))
         .limit(1);
       position = (last[0]?.position ?? 0) + 1;
@@ -88,7 +88,7 @@ export async function PUT(req: Request, ctx: Ctx) {
       })
       .where(eq(questions.id, id));
 
-    if (target.newTitle) await setPartTitle(target.part, target.newTitle);
+    if (target.newTitle) await setPartTitle(cur.examId, target.part, target.newTitle);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("update question failed", err);

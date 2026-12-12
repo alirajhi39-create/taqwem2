@@ -82,7 +82,7 @@ export default function QuestionEditor({
 
   async function save() {
     setError("");
-    let payload: Record<string, unknown> = { part, partTitle, kind, text, topic, points };
+    let payload: Record<string, unknown> = { examId: exam.id, part, partTitle, kind, text, topic, points };
 
     if (kind === "mcq") {
       if (options.every((o) => !o.trim())) return setError("اكتب خيارات السؤال");

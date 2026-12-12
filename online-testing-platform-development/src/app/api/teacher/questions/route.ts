@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { questions } from "@/db/schema";
 import { isTeacherAuthed } from "@/lib/auth";
-import { resolvePart, setPartTitle } from "@/lib/exam-server";
+import { parseExamId, resolvePart, setPartTitle } from "@/lib/exam-server";
 import { parseQuestionInput } from "@/lib/question-input";
 
 export const dynamic = "force-dynamic";
@@ -18,17 +18,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "بيانات غير صالحة" }, { status: 400 });
   }
 
+  const examId = parseExamId(body.examId);
+  if (!examId) return NextResponse.json({ error: "حدد الاختبار" }, { status: 400 });
+
   const parsed = parseQuestionInput(body);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
   try {
-    const target = await resolvePart(body);
+    const target = await resolvePart(examId, body);
     if (!target.ok) return NextResponse.json({ error: target.error }, { status: 400 });
 
     const last = await db
       .select({ position: questions.position })
       .from(questions)
-      .where(eq(questions.part, target.part))
+      .where(and(eq(questions.examId, examId), eq(questions.part, target.part)))
       .orderBy(desc(questions.position))
       .limit(1);
     const position = (last[0]?.position ?? 0) + 1;
@@ -37,6 +40,7 @@ export async function POST(req: Request) {
     const inserted = await db
       .insert(questions)
       .values({
+        examId,
         part: target.part,
         position,
         kind: v.kind,
@@ -48,7 +52,7 @@ export async function POST(req: Request) {
       })
       .returning({ id: questions.id });
 
-    if (target.newTitle) await setPartTitle(target.part, target.newTitle);
+    if (target.newTitle) await setPartTitle(examId, target.part, target.newTitle);
     return NextResponse.json({ ok: true, id: inserted[0]?.id });
   } catch (err) {
     console.error("create question failed", err);

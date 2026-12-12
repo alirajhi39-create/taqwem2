@@ -1,4 +1,4 @@
-import { SCHOOL } from "@/lib/exam";
+import type { ExamInfo } from "@/lib/exam";
 
 export function BookIcon({ className = "h-10 w-10" }: { className?: string }) {
   return (
@@ -12,14 +12,14 @@ export function BookIcon({ className = "h-10 w-10" }: { className?: string }) {
 }
 
 /** ترويسة رسمية شبيهة بورقة الاختبار الورقية. */
-export function SchoolHeader({ compact = false }: { compact?: boolean }) {
+export function SchoolHeader({ info, compact = false }: { info: ExamInfo; compact?: boolean }) {
   return (
     <header className="rounded-2xl border border-teal-800/20 bg-white px-4 py-4 shadow-sm sm:px-6">
       <div className="grid grid-cols-2 items-center gap-x-3 gap-y-2 text-[12px] leading-6 sm:grid-cols-3 sm:text-sm">
         <div className="font-bold text-slate-800">
-          <div>{SCHOOL.country}</div>
-          <div>{SCHOOL.ministry}</div>
-          <div className="text-teal-800">{SCHOOL.name}</div>
+          <div>{info.country}</div>
+          <div>{info.ministry}</div>
+          <div className="text-teal-800">{info.school}</div>
         </div>
         <div className="order-first col-span-2 flex flex-col items-center justify-center sm:order-none sm:col-span-1">
           <BookIcon className={compact ? "h-9 w-9" : "h-12 w-12 sm:h-14 sm:w-14"} />
@@ -27,13 +27,13 @@ export function SchoolHeader({ compact = false }: { compact?: boolean }) {
         </div>
         <div className="text-slate-600">
           <div>
-            <b className="text-slate-800">المادة:</b> {SCHOOL.subject}
+            <b className="text-slate-800">المادة:</b> {info.subject}
           </div>
           <div>
-            <b className="text-slate-800">الصف:</b> {SCHOOL.grade}
+            <b className="text-slate-800">الصف:</b> {info.grade}
           </div>
           <div>
-            <b className="text-slate-800">العام الدراسي:</b> {SCHOOL.year}
+            <b className="text-slate-800">العام الدراسي:</b> {info.year}
           </div>
         </div>
       </div>

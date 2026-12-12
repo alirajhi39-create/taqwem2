@@ -1,5 +1,4 @@
 import { isAnswered, scoreQuestion, topicColor, type AnswerValue, type ExamFull, type FullQuestion } from "./exam";
-import { SECTIONS } from "./exam";
 
 export type RawSubmission = {
   id: number;
@@ -249,7 +248,10 @@ export function analyze(scored: Scored[], exam: ExamFull): Analysis {
   });
 
   // ───── الشعب ─────
-  const sections: SectionStat[] = SECTIONS.map((section) => {
+  // الشعب المعرّفة + أي شعبة قديمة وردت في النتائج
+  const sectionNames = [...exam.info.sections];
+  for (const s of scored) if (!sectionNames.includes(s.section)) sectionNames.push(s.section);
+  const sections: SectionStat[] = sectionNames.map((section) => {
     const list = scored.filter((s) => s.section === section);
     const c = list.length;
     return {

@@ -1,8 +1,21 @@
-import { integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import type { ExamInfo, ExamSettings } from "@/lib/exam";
+
+/** الاختبارات (مادة/صف لكل اختبار) — لكل اختبار أسئلته ونتائجه ورابطه /e/[slug] */
+export const exams = pgTable("exams", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  info: jsonb("info").$type<ExamInfo>().notNull(),
+  settings: jsonb("settings").$type<ExamSettings>().notNull(),
+  partTitles: jsonb("part_titles").$type<Record<string, string>>().notNull().default({}),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** نتائج الطلاب: نخزّن الإجابات الخام فقط، وتُحسب الدرجات وقت العرض اعتماداً على الأسئلة الحالية. */
 export const submissions = pgTable("submissions", {
   id: serial("id").primaryKey(),
+  examId: integer("exam_id").notNull(),
   studentName: text("student_name").notNull(),
   section: text("section").notNull(), // "أ" أو "ب"
   /** mcq/tf: رقم رقمي ، فراغات: مصفوفة كلمات */
@@ -14,6 +27,7 @@ export const submissions = pgTable("submissions", {
 /** أسئلة الاختبار (يديرها المعلم من لوحة المعلم). */
 export const questions = pgTable("questions", {
   id: serial("id").primaryKey(),
+  examId: integer("exam_id").notNull(),
   part: integer("part").notNull(),
   position: integer("position").notNull().default(0),
   kind: text("kind").notNull(), // mcq | tf | blanks
