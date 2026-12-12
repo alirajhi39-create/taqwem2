@@ -120,21 +120,21 @@ export function DistributionChart({ distribution, height = 130 }: { distribution
   const everyLabel = total <= 30 ? 1 : total <= 60 ? 2 : 5;
   return (
     <div dir="ltr">
-      <div className="flex items-end gap-[3px]" style={{ height }}>
+      <div className="flex items-end gap-[2px]" style={{ height }}>
         {distribution.map((count, score) => {
           const g = gradeOf((score / total) * 100);
           const h = count === 0 ? 2 : Math.max(6, (count / max) * (height - 18));
           return (
-            <div key={score} className="flex flex-1 flex-col items-center justify-end" title={`${score} درجة: ${count} طالب`}>
+            <div key={score} className="flex min-w-0 flex-1 flex-col items-center justify-end" title={`${score} درجة: ${count} طالب`}>
               <span className="mb-0.5 text-[10px] font-bold text-slate-600">{count > 0 ? count : ""}</span>
               <div className="w-full rounded-t-md" style={{ height: h, background: count === 0 ? "#e2e8f0" : g.color }} />
             </div>
           );
         })}
       </div>
-      <div className="mt-1 flex gap-[3px]">
+      <div className="mt-1 flex gap-[2px]">
         {distribution.map((_, score) => (
-          <span key={score} className="flex-1 text-center text-[9px] font-semibold text-slate-500 sm:text-[10px]">
+          <span key={score} className="min-w-0 flex-1 overflow-hidden text-center text-[9px] font-semibold text-slate-500 sm:text-[10px]">
             {score % everyLabel === 0 ? score : ""}
           </span>
         ))}

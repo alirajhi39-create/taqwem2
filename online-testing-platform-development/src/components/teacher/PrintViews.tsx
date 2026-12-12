@@ -69,6 +69,9 @@ export function PrintReport({
   filterLabel: string;
 }) {
   const ordered = [...scored].sort((x, y) => y.total - x.total || x.name.localeCompare(y.name, "ar"));
+  // مع كثرة الأقسام نختصر عناوين الأعمدة (س1، س2...) حتى لا تنكسر الحروف في الأعمدة الضيقة
+  const compact = exam.parts.length > 4;
+  const partLabel = (ordinal: string, i: number) => (compact ? `س${i + 1}` : ordinal);
 
   return (
     <div className="text-[12px] text-slate-900">
@@ -102,7 +105,7 @@ export function PrintReport({
             </tbody>
           </table>
 
-          <div className="mb-3 grid grid-cols-2 gap-4">
+          <div className="mb-3 grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
             <div className="avoid-break">
               <h4 className="mb-1 text-[12px] font-extrabold">مقارنة الشعب</h4>
               <table className="w-full">
@@ -133,9 +136,9 @@ export function PrintReport({
               <table className="w-full">
                 <thead>
                   <tr>
-                    {a.partMeans.map((p) => (
+                    {a.partMeans.map((p, i) => (
                       <th key={p.part} className={th}>
-                        السؤال {p.ordinal} ({p.max})
+                        {compact ? `س${i + 1}` : `السؤال ${p.ordinal}`} ({p.max})
                       </th>
                     ))}
                   </tr>
@@ -157,7 +160,7 @@ export function PrintReport({
             </div>
           </div>
 
-          <div className="mb-3 grid grid-cols-2 gap-4">
+          <div className="mb-3 grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
             <div className="avoid-break">
               <h4 className="mb-1 text-[12px] font-extrabold">توزيع الدرجات</h4>
               <DistributionChart distribution={a.distribution} height={110} />
@@ -182,13 +185,13 @@ export function PrintReport({
           <table className="w-full">
             <thead>
               <tr>
-                <th className={th}>م</th>
-                <th className={th + " w-[36%]"}>السؤال</th>
-                <th className={th}>الإجابة الصحيحة</th>
-                <th className={th}>الدرجة الكاملة</th>
-                <th className={th}>النسبة</th>
-                <th className={th}>المستوى</th>
-                <th className={th}>التمييز</th>
+                <th className={th + " w-[7%]"}>م</th>
+                <th className={th + " w-[34%]"}>السؤال</th>
+                <th className={th + " w-[24%]"}>الإجابة الصحيحة</th>
+                <th className={th + " w-[9%]"}>الدرجة الكاملة</th>
+                <th className={th + " w-[8%]"}>النسبة</th>
+                <th className={th + " w-[9%]"}>المستوى</th>
+                <th className={th + " w-[9%]"}>التمييز</th>
               </tr>
             </thead>
             <tbody>
@@ -218,17 +221,17 @@ export function PrintReport({
           <table className="w-full">
             <thead>
               <tr>
-                <th className={th}>م</th>
-                <th className={th + " w-[30%]"}>اسم الطالب</th>
-                <th className={th}>الشعبة</th>
-                {exam.parts.map((p) => (
-                  <th key={p.part} className={th}>
-                    {p.ordinal} ({p.marks})
+                <th className={th} style={{ width: "5%" }}>م</th>
+                <th className={th} style={{ width: "26%" }}>اسم الطالب</th>
+                <th className={th} style={{ width: "7%" }}>الشعبة</th>
+                {exam.parts.map((p, i) => (
+                  <th key={p.part} className={th} style={{ width: `${(34 / Math.max(1, exam.parts.length)).toFixed(2)}%` }}>
+                    {partLabel(p.ordinal, i)} ({p.marks})
                   </th>
                 ))}
-                <th className={th}>المجموع ({exam.totalMarks})</th>
-                <th className={th}>٪</th>
-                <th className={th}>التقدير</th>
+                <th className={th} style={{ width: "10%" }}>المجموع ({exam.totalMarks})</th>
+                <th className={th} style={{ width: "7%" }}>٪</th>
+                <th className={th} style={{ width: "11%" }}>التقدير</th>
               </tr>
             </thead>
             <tbody>
@@ -313,11 +316,11 @@ export function PrintStudent({ s, exam }: { s: Scored; exam: ExamFull }) {
       <table className="w-full">
         <thead>
           <tr>
-            <th className={th}>م</th>
-            <th className={th + " w-[32%]"}>السؤال</th>
-            <th className={th}>إجابة الطالب</th>
-            <th className={th}>الإجابة الصحيحة</th>
-            <th className={th}>الدرجة</th>
+            <th className={th + " w-[7%]"}>م</th>
+            <th className={th + " w-[33%]"}>السؤال</th>
+            <th className={th + " w-[24%]"}>إجابة الطالب</th>
+            <th className={th + " w-[24%]"}>الإجابة الصحيحة</th>
+            <th className={th + " w-[12%]"}>الدرجة</th>
           </tr>
         </thead>
         <tbody>

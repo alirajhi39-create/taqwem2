@@ -85,6 +85,38 @@ textarea {
     display: block !important;
   }
 
+  /* منع أي فيضان أفقي (في الصفحات العربية يضيع الطرف الأيسر عند الفيضان) */
+  html,
+  body {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-only {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .print-only * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  /* الجداول بعرض الصفحة دائماً مهما زاد عدد الأعمدة (الأقسام)، والنص يلتف داخل الخلية */
+  .print-only table {
+    width: 100% !important;
+    table-layout: fixed;
+  }
+
+  .print-only th,
+  .print-only td {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
   .avoid-break {
     break-inside: avoid;
     page-break-inside: avoid;
