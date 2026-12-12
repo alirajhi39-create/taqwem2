@@ -7,12 +7,16 @@ import BlanksQuestion from "@/components/BlanksQuestion";
 import {
   OPTION_LETTERS,
   SCHOOL,
+  mixSeed,
+  seededOrder,
   SECTIONS,
   TF_LABELS,
   isAnswered,
   marksText,
   type AnswerValue,
   type ExamPublic,
+  type Question,
+  type StudentResult,
   type SectionName,
 } from "@/lib/exam";
 
@@ -24,6 +28,9 @@ type Draft = {
   section: SectionName | "";
   answers: Record<string, AnswerValue>;
   startedAt: number | null;
+  /** بذرة الخلط العشوائي لترتيب الخيارات لهذا الطالب */
+  seed?: number;
+  result?: StudentResult;
   doneName?: string;
   doneSection?: string;
 };
@@ -45,9 +52,84 @@ function fmtTime(sec: number) {
   return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
 }
 
+function ScoreCard({ r }: { r: StudentResult }) {
+  const p = Math.max(0, Math.min(100, r.percent));
+  const color = p >= 80 ? "#059669" : p >= 50 ? "#d97706" : "#dc2626";
+  const C = 2 * Math.PI * 52;
+  const msg =
+    p >= 90
+      ? "ممتاز! أداء رائع، بارك الله فيك"
+      : p >= 80
+        ? "جيد جداً، استمر على هذا المستوى"
+        : p >= 70
+          ? "جيد، وبإمكانك الوصول لما هو أفضل"
+          : p >= 50
+            ? "مقبول، راجع الدرس مرة أخرى لتتحسن"
+            : "لا تيأس، راجع الدرس مع معلمك وستتحسن بإذن الله";
+  return (
+    <div className="mt-5 rounded-2xl bg-slate-50 p-5 ring-1 ring-slate-200">
+      <p className="text-sm font-bold text-slate-500">درجتك في الاختبار</p>
+      <div className="relative mx-auto mt-3 h-40 w-40">
+        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" fill="none" stroke="#e2e8f0" strokeWidth="10" />
+          <circle
+            cx="60"
+            cy="60"
+            r="52"
+            fill="none"
+            stroke={color}
+            strokeWidth="10"
+            strokeLinecap="round"
+            strokeDasharray={C}
+            strokeDashoffset={C * (1 - p / 100)}
+          />
+        </svg>
+        <div className="absolute inset-0 grid place-items-center">
+          <div>
+            <div className="ltr-num text-4xl font-extrabold leading-none" style={{ color }}>
+              {r.score}/{r.total}
+            </div>
+            <div className="mt-1 text-sm font-bold text-slate-500">{p}٪</div>
+          </div>
+        </div>
+      </div>
+      <p className="mt-3 font-extrabold leading-7" style={{ color }}>
+        {msg}
+      </p>
+      {r.parts.length > 1 && (
+        <ul className="mt-3 grid gap-1.5 text-sm text-slate-600">
+          {r.parts.map((x, i) => (
+            <li key={i} className="flex items-center justify-between rounded-lg bg-white px-3 py-1.5 ring-1 ring-slate-200">
+              <span>السؤال {x.ordinal}</span>
+              <b className="ltr-num text-slate-800">
+                {x.earned}/{x.max}
+              </b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function ExamClient({ exam }: { exam: ExamPublic }) {
   const { questions, parts } = exam;
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  const seed = draft.seed || 1;
+  const shuffleOn = exam.settings.shuffleAnswers;
+  /** ترتيب عرض الخيارات لهذا الطالب (الإجابة تُخزَّن دائماً برقم الخيار الأصلي) */
+  const optionOrder = useCallback(
+    (q: Question): number[] =>
+      shuffleOn ? seededOrder(q.options.length, mixSeed(seed, q.id)) : q.options.map((_, i) => i),
+    [shuffleOn, seed],
+  );
+  const banks = useMemo(() => {
+    const m: Record<number, Question> = {};
+    for (const q of questions) {
+      if (q.kind === "blanks") m[q.id] = { ...q, options: optionOrder(q).map((i) => q.options[i]) };
+    }
+    return m;
+  }, [questions, optionOrder]);
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [formError, setFormError] = useState("");
@@ -127,7 +209,14 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
     }
     setFormError("");
     setNow(Date.now());
-    setDraft((d) => ({ ...d, name, stage: "exam", startedAt: Date.now(), answers: {} }));
+    setDraft((d) => ({
+      ...d,
+      name,
+      stage: "exam",
+      startedAt: Date.now(),
+      answers: {},
+      seed: Math.floor(Math.random() * 2147483646) + 1,
+    }));
     window.scrollTo({ top: 0 });
   }
 
@@ -150,12 +239,12 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
           durationSeconds: elapsed,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; result?: StudentResult };
       if (!res.ok) {
         setSubmitError(data.error ?? "تعذّر إرسال الإجابات، تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
         return;
       }
-      setDraft({ ...EMPTY, stage: "done", doneName: draft.name, doneSection: draft.section });
+      setDraft({ ...EMPTY, stage: "done", doneName: draft.name, doneSection: draft.section, result: data.result });
       window.scrollTo({ top: 0 });
     } catch {
       setSubmitError("تعذّر الاتصال بالخادم. تأكد من الإنترنت وحاول مرة أخرى؛ إجاباتك محفوظة ولن تضيع.");
@@ -195,6 +284,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
             <span className="mx-2 text-slate-300">|</span>
             الشعبة: <b className="text-slate-900">{draft.doneSection}</b>
           </p>
+          {draft.result && <ScoreCard r={draft.result} />}
           <p className="mt-5 rounded-2xl bg-teal-50 px-4 py-3 text-sm leading-7 text-teal-900">
             بارك الله فيك وجزاك خيراً على اجتهادك
             <br />
@@ -370,16 +460,17 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
                     </div>
 
                     {q.kind === "blanks" ? (
-                      <BlanksQuestion q={q} value={Array.isArray(selected) ? selected : null} onChange={(v) => choose(q.id, v)} />
+                      <BlanksQuestion q={banks[q.id] ?? q} value={Array.isArray(selected) ? selected : null} onChange={(v) => choose(q.id, v)} />
                     ) : q.kind === "mcq" ? (
                       <div className="mt-3 grid gap-2">
-                        {q.options.map((opt, i) => {
-                          const active = selected === i;
+                        {optionOrder(q).map((orig, k) => {
+                          const opt = q.options[orig];
+                          const active = selected === orig;
                           return (
                             <button
-                              key={i}
+                              key={orig}
                               type="button"
-                              onClick={() => choose(q.id, i)}
+                              onClick={() => choose(q.id, orig)}
                               aria-pressed={active}
                               className={`flex w-full items-center gap-3 rounded-xl border-2 px-3 py-3 text-start text-[16px] font-semibold leading-7 transition active:scale-[0.99] ${
                                 active
@@ -392,7 +483,7 @@ export default function ExamClient({ exam }: { exam: ExamPublic }) {
                                   active ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-600"
                                 }`}
                               >
-                                {OPTION_LETTERS[i]}
+                                {OPTION_LETTERS[k]}
                               </span>
                               <span className="flex-1">{opt}</span>
                               {active && <span className="text-teal-700">✓</span>}

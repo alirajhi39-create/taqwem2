@@ -81,6 +81,14 @@ export default function QuestionManager({
     void call(`/api/teacher/questions/${q.id}`, { method: "DELETE" }, "تم حذف السؤال");
   }
 
+  function toggleSetting(key: "shuffleAnswers" | "showScore", value: boolean) {
+    void call(
+      "/api/teacher/settings",
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: value }) },
+      "تم حفظ الإعداد",
+    );
+  }
+
   async function saveTitle() {
     if (!titleEdit) return;
     const ok = await call(
@@ -113,6 +121,48 @@ export default function QuestionManager({
               + قسم جديد
             </button>
           </div>
+        </div>
+      </Card>
+
+      <Card title="إعدادات الاختبار">
+        <div className="space-y-3">
+          {(
+            [
+              {
+                key: "shuffleAnswers" as const,
+                title: "خلط الإجابات لكل طالب",
+                desc: "يُعرض ترتيب خيارات الاختيار من متعدد وكلمات بنك الفراغات بشكل مختلف لكل طالب، فلا يستطيع نقل رمز الإجابة (أ، ب، ج) من زميله.",
+              },
+              {
+                key: "showScore" as const,
+                title: "إظهار درجة الطالب بعد الإرسال",
+                desc: "تظهر للطالب درجته وتقديره مباشرة بعد إرسال الاختبار (بدون كشف الإجابات الصحيحة).",
+              },
+            ]
+          ).map((o) => {
+            const on = exam.settings[o.key];
+            return (
+              <div key={o.key} className="flex items-start justify-between gap-4 rounded-xl bg-slate-50 px-4 py-3">
+                <div>
+                  <p className="font-extrabold text-slate-900">{o.title}</p>
+                  <p className="mt-0.5 text-xs leading-6 text-slate-500">{o.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={o.title}
+                  disabled={busy}
+                  onClick={() => toggleSetting(o.key, !on)}
+                  className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-teal-600" : "bg-slate-300"}`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "end-0.5" : "start-0.5"}`}
+                  />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </Card>
 

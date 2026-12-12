@@ -3,7 +3,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { ensureTables } from "@/db/ensure";
 import { submissions } from "@/db/schema";
-import { SECTIONS, normalizeName, type Answers } from "@/lib/exam";
+import { scoreSubmission } from "@/lib/analysis";
+import { SECTIONS, normalizeName, type Answers, type StudentResult } from "@/lib/exam";
 import { loadExamFull, withRetry } from "@/lib/exam-server";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +81,22 @@ export async function POST(req: Request) {
     }
 
     await db.insert(submissions).values({ studentName: name, section, answers, durationSeconds: duration });
-    return NextResponse.json({ ok: true, answered: Object.keys(answers).length });
+
+    // درجة الطالب (إن سمح المعلم بإظهارها)
+    let result: StudentResult | undefined;
+    if (exam.settings.showScore) {
+      const scored = scoreSubmission(
+        { id: 0, name, section, answers, durationSeconds: duration, createdAt: new Date().toISOString() },
+        exam,
+      );
+      result = {
+        score: scored.total,
+        total: exam.totalMarks,
+        percent: Math.round(scored.percent),
+        parts: exam.parts.map((p) => ({ ordinal: p.ordinal, earned: scored.partEarned[p.part] ?? 0, max: p.marks })),
+      };
+    }
+    return NextResponse.json({ ok: true, answered: Object.keys(answers).length, result });
   } catch (err) {
     console.error("submit failed", err);
     return NextResponse.json({ error: "تعذّر حفظ الإجابات، حاول مرة أخرى" }, { status: 500 });

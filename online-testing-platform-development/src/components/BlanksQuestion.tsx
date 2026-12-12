@@ -8,9 +8,10 @@ type Words = (string | null)[];
 
 /**
  * سؤال الفراغات بالسحب والإفلات.
- * - اسحب الكلمة من "بنك الكلمات" وأفلتها داخل الفراغ (يعمل بالماوس واللمس).
- * - بديل بدون سحب: اضغط الكلمة ثم اضغط الفراغ.
- * - للتراجع: اضغط الكلمة داخل الفراغ أو اسحبها خارجه لتعود إلى البنك.
+ * - اضغط على الكلمة فتنتقل مباشرة إلى أول فراغ فارغ.
+ * - لاختيار فراغ معيّن: اضغط عليه أولاً ثم اضغط الكلمة.
+ * - أو اسحب الكلمة وأفلتها داخل الفراغ المناسب (ماوس أو لمس).
+ * - للتراجع: اضغط الكلمة داخل الفراغ، أو اسحبها خارجه لتعود إلى البنك.
  */
 export default function BlanksQuestion({
   q,
@@ -25,19 +26,21 @@ export default function BlanksQuestion({
   const count = segments.length - 1;
   const words = useMemo<Words>(() => Array.from({ length: count }, (_, i) => value?.[i] ?? null), [value, count]);
 
-  const [selected, setSelected] = useState<number | null>(null); // فهرس الكلمة المحددة في البنك
+  const [active, setActive] = useState<number | null>(null); // فراغ اختاره الطالب ليضع فيه الكلمة
   const [drag, setDrag] = useState<{ word: string; x: number; y: number; tile: number | null } | null>(null);
   const [hover, setHover] = useState<number | null>(null);
 
   // مراجع للقيم الحالية حتى لا تتقادم داخل مستمعات الأحداث
   const wordsRef = useRef(words);
-  const selectedRef = useRef(selected);
+  const activeRef = useRef(active);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     wordsRef.current = words;
-    selectedRef.current = selected;
+    activeRef.current = active;
     onChangeRef.current = onChange;
   });
+
+  const nextEmpty = words.findIndex((w) => w === null);
 
   // الكلمات المتاحة في البنك (نخصم المستخدم منها، مع دعم تكرار الكلمة نفسها)
   const tiles = useMemo(() => {
@@ -60,13 +63,22 @@ export default function BlanksQuestion({
     if (fromBlank !== null && fromBlank !== blank) next[fromBlank] = next[blank] ?? null;
     next[blank] = word;
     onChangeRef.current(next);
-    setSelected(null);
+    setActive(null);
   }
 
   function clearBlank(blank: number) {
     const next = [...wordsRef.current];
     next[blank] = null;
     onChangeRef.current(next);
+  }
+
+  /** ضغطة على كلمة من البنك: تنتقل إلى الفراغ المختار، وإلا إلى أول فراغ فارغ */
+  function autoPlace(word: string) {
+    const cur = wordsRef.current;
+    const a = activeRef.current;
+    const target = a !== null && cur[a] === null ? a : cur.findIndex((w) => w === null);
+    if (target < 0) return;
+    place(target, word, null);
   }
 
   function blankAt(x: number, y: number): number | null {
@@ -115,13 +127,12 @@ export default function BlanksQuestion({
         else if (fromBlank !== null) clearBlank(fromBlank); // أُفلتت خارج الفراغات: تعود للبنك
         return;
       }
-      // نقرة بدون سحب
+      // ضغطة بدون سحب
       if (fromBlank !== null) {
-        const sel = selectedRef.current;
-        if (sel !== null) place(fromBlank, q.options[sel], null);
-        else clearBlank(fromBlank);
+        clearBlank(fromBlank); // إرجاع الكلمة للبنك ويصبح هذا الفراغ هو المختار
+        setActive(fromBlank);
       } else if (tile !== null) {
-        setSelected((prev) => (prev === tile ? null : tile));
+        autoPlace(word);
       }
     };
     const cancel = () => {
@@ -148,7 +159,10 @@ export default function BlanksQuestion({
                       type="button"
                       onPointerDown={(e) => onPointerDown(e, words[i] as string, i, null)}
                       onClick={(e) => {
-                        if (e.detail === 0) clearBlank(i); // تفعيل بلوحة المفاتيح
+                        if (e.detail === 0) {
+                          clearBlank(i); // تفعيل بلوحة المفاتيح
+                          setActive(i);
+                        }
                       }}
                       title="اضغط لإرجاع الكلمة، أو اسحبها إلى فراغ آخر"
                       className={`inline-flex min-h-11 min-w-[6rem] cursor-grab touch-none select-none items-center justify-center rounded-xl border-2 px-4 py-1 text-[16px] font-extrabold transition ${
@@ -162,19 +176,18 @@ export default function BlanksQuestion({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        const sel = selectedRef.current;
-                        if (sel !== null) place(i, q.options[sel], null);
-                      }}
+                      onClick={() => setActive((prev) => (prev === i ? null : i))}
                       className={`inline-flex min-h-11 min-w-[6rem] items-center justify-center rounded-xl border-2 border-dashed px-4 py-1 text-sm font-semibold transition ${
                         hover === i
                           ? "border-teal-500 bg-teal-100 text-teal-800 ring-4 ring-teal-500/25"
-                          : selected !== null
-                            ? "animate-pulse border-teal-500 bg-teal-50 text-teal-700"
-                            : "border-slate-400 bg-white text-slate-400"
+                          : active === i
+                            ? "border-amber-500 bg-amber-50 text-amber-800 ring-4 ring-amber-400/30"
+                            : active === null && nextEmpty === i
+                              ? "border-teal-500 bg-teal-50/60 text-teal-700"
+                              : "border-slate-400 bg-white text-slate-400"
                       }`}
                     >
-                      {selected !== null ? "ضع هنا" : "اسحب هنا"}
+                      {active === i ? "اختر كلمة" : "اسحب هنا"}
                     </button>
                   )}
                 </span>
@@ -186,7 +199,7 @@ export default function BlanksQuestion({
 
       <div className="mt-3">
         <p className="mb-1.5 text-xs font-bold leading-6 text-slate-500">
-          بنك الكلمات: اسحب الكلمة إلى الفراغ المناسب (أو اضغط الكلمة ثم اضغط الفراغ)
+          بنك الكلمات: اضغط الكلمة لتنتقل إلى أول فراغ، أو اسحبها إلى الفراغ المناسب. (لاختيار فراغ معيّن اضغط عليه أولاً ثم اضغط الكلمة)
         </p>
         <div className="flex min-h-16 flex-wrap gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-white p-3">
           {tiles.map((t) =>
@@ -203,15 +216,10 @@ export default function BlanksQuestion({
                 type="button"
                 onPointerDown={(e) => onPointerDown(e, t.w, null, t.i)}
                 onClick={(e) => {
-                  if (e.detail === 0) setSelected((prev) => (prev === t.i ? null : t.i)); // لوحة المفاتيح
+                  if (e.detail === 0) autoPlace(t.w); // تفعيل بلوحة المفاتيح
                 }}
-                aria-pressed={selected === t.i}
-                className={`cursor-grab touch-none select-none rounded-xl border-2 px-4 py-2 text-[16px] font-extrabold shadow-sm transition active:cursor-grabbing ${
+                className={`cursor-grab touch-none select-none rounded-xl border-2 border-teal-600 bg-teal-50 px-4 py-2 text-[16px] font-extrabold text-teal-900 shadow-sm transition hover:bg-teal-100 active:cursor-grabbing ${
                   drag?.tile === t.i ? "opacity-30" : ""
-                } ${
-                  selected === t.i
-                    ? "border-amber-500 bg-amber-100 text-amber-900 ring-4 ring-amber-400/30"
-                    : "border-teal-600 bg-teal-50 text-teal-900 hover:bg-teal-100"
                 }`}
               >
                 {t.w}

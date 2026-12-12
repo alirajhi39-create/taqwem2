@@ -3,10 +3,12 @@ import { db } from "@/db";
 import { ensureTables } from "@/db/ensure";
 import { questions, settings } from "@/db/schema";
 import {
+  DEFAULT_SETTINGS,
   blankCount,
   ordinal,
   type ExamFull,
   type ExamPublic,
+  type ExamSettings,
   type FullQuestion,
   type Part,
   type QuestionKind,
@@ -16,6 +18,24 @@ export async function loadPartTitles(): Promise<Record<string, string>> {
   const rows = await db.select().from(settings).where(eq(settings.key, "parts")).limit(1);
   const v = rows[0]?.value as { titles?: Record<string, string> } | undefined;
   return v?.titles ?? {};
+}
+
+export async function loadExamSettings(): Promise<ExamSettings> {
+  const rows = await db.select().from(settings).where(eq(settings.key, "exam_options")).limit(1);
+  const v = (rows[0]?.value ?? {}) as Partial<ExamSettings>;
+  return {
+    shuffleAnswers: typeof v.shuffleAnswers === "boolean" ? v.shuffleAnswers : DEFAULT_SETTINGS.shuffleAnswers,
+    showScore: typeof v.showScore === "boolean" ? v.showScore : DEFAULT_SETTINGS.showScore,
+  };
+}
+
+export async function saveExamSettings(patch: Partial<ExamSettings>): Promise<ExamSettings> {
+  const next = { ...(await loadExamSettings()), ...patch };
+  await db
+    .insert(settings)
+    .values({ key: "exam_options", value: next })
+    .onConflictDoUpdate({ target: settings.key, set: { value: next, updatedAt: new Date() } });
+  return next;
 }
 
 export async function setPartTitle(part: number, title: string): Promise<void> {
@@ -45,9 +65,10 @@ export function loadExamFull(): Promise<ExamFull> {
 
 async function loadExamOnce(): Promise<ExamFull> {
   await ensureTables();
-  const [rows, titles] = await Promise.all([
+  const [rows, titles, examSettings] = await Promise.all([
     db.select().from(questions).orderBy(asc(questions.part), asc(questions.position), asc(questions.id)),
     loadPartTitles(),
+    loadExamSettings(),
   ]);
 
   const partNumbers = [...new Set(rows.map((r) => r.part))].sort((a, b) => a - b);
@@ -80,7 +101,7 @@ async function loadExamOnce(): Promise<ExamFull> {
     parts.push({ part: p, ordinal: ordinal(pi + 1), title: titles[String(p)] ?? "", marks });
   });
 
-  return { parts, questions: out, totalMarks: out.reduce((a, q) => a + q.points, 0) };
+  return { parts, questions: out, totalMarks: out.reduce((a, q) => a + q.points, 0), settings: examSettings };
 }
 
 /** نسخة الطالب: بدون الإجابات الصحيحة. */
@@ -88,6 +109,7 @@ export function toPublic(exam: ExamFull): ExamPublic {
   return {
     parts: exam.parts,
     totalMarks: exam.totalMarks,
+    settings: exam.settings,
     questions: exam.questions.map((q) => {
       const { answer, ...rest } = q;
       void answer;

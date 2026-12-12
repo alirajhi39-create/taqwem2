@@ -66,8 +66,46 @@ export type FullQuestion = Question & { answer: number | string[] };
 
 export type Part = { part: number; ordinal: string; title: string; marks: number };
 
-export type ExamPublic = { parts: Part[]; questions: Question[]; totalMarks: number };
-export type ExamFull = { parts: Part[]; questions: FullQuestion[]; totalMarks: number };
+export type ExamSettings = {
+  /** خلط ترتيب الخيارات (وبنك الكلمات) لكل طالب */
+  shuffleAnswers: boolean;
+  /** إظهار درجة الطالب بعد إرسال الاختبار */
+  showScore: boolean;
+};
+
+export const DEFAULT_SETTINGS: ExamSettings = { shuffleAnswers: true, showScore: true };
+
+export type ExamPublic = { parts: Part[]; questions: Question[]; totalMarks: number; settings: ExamSettings };
+export type ExamFull = { parts: Part[]; questions: FullQuestion[]; totalMarks: number; settings: ExamSettings };
+
+/** نتيجة الطالب التي تُعرض له بعد الإرسال */
+export type StudentResult = {
+  score: number;
+  total: number;
+  percent: number;
+  parts: { ordinal: string; earned: number; max: number }[];
+};
+
+/** ترتيب عشوائي ثابت لقيمة seed معينة (حتى لا يتغير الترتيب عند تحديث الصفحة). */
+export function seededOrder(n: number, seed: number): number[] {
+  const idx = Array.from({ length: n }, (_, i) => i);
+  let s = (seed >>> 0) || 1;
+  const rnd = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return idx;
+}
+
+export function mixSeed(seed: number, id: number): number {
+  return (Math.imul(seed ^ 0x9e3779b9, 2654435761) + Math.imul(id + 1, 40503)) >>> 0;
+}
 
 export type AnswerValue = number | (string | null)[];
 export type Answers = Record<string, AnswerValue>;

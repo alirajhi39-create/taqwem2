@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookIcon } from "@/components/SchoolHeader";
 import { analyze, formatDuration, scoreSubmission, type RawSubmission, type Scored } from "@/lib/analysis";
-import { SCHOOL, SECTIONS, type ExamFull } from "@/lib/exam";
+import { DEFAULT_SETTINGS, SCHOOL, SECTIONS, type ExamFull } from "@/lib/exam";
 import OverviewTab from "./OverviewTab";
 import { PrintReport, PrintStudent } from "./PrintViews";
 import QuestionManager from "./QuestionManager";
@@ -28,7 +28,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function TeacherApp() {
   const [status, setStatus] = useState<Status>("loading");
   const [subs, setSubs] = useState<RawSubmission[]>([]);
-  const [exam, setExam] = useState<ExamFull>({ parts: [], questions: [], totalMarks: 0 });
+  const [exam, setExam] = useState<ExamFull>({ parts: [], questions: [], totalMarks: 0, settings: DEFAULT_SETTINGS });
   const [tab, setTab] = useState<Tab>("overview");
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<Scored | null>(null);
