@@ -27,8 +27,23 @@ export async function setPartTitle(part: number, title: string): Promise<void> {
     .onConflictDoUpdate({ target: settings.key, set: { value: { titles }, updatedAt: new Date() } });
 }
 
+/** يعيد المحاولة مرة واحدة: يعالج انقطاع الاتصال الخامل مع Neon وبدء تشغيل القاعدة بعد السكون. */
+export async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error("db operation failed, retrying once:", err instanceof Error ? err.message : err);
+    await new Promise((r) => setTimeout(r, 800));
+    return await fn();
+  }
+}
+
 /** يحمّل الاختبار كاملاً (مع الإجابات الصحيحة) — للخادم ولوحة المعلم فقط. */
-export async function loadExamFull(): Promise<ExamFull> {
+export function loadExamFull(): Promise<ExamFull> {
+  return withRetry(loadExamOnce);
+}
+
+async function loadExamOnce(): Promise<ExamFull> {
   await ensureTables();
   const [rows, titles] = await Promise.all([
     db.select().from(questions).orderBy(asc(questions.part), asc(questions.position), asc(questions.id)),

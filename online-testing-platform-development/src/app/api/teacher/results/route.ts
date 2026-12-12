@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { ensureTables } from "@/db/ensure";
 import { submissions } from "@/db/schema";
 import { isTeacherAuthed } from "@/lib/auth";
-import { loadExamFull } from "@/lib/exam-server";
+import { describeError } from "@/lib/errors";
+import { loadExamFull, withRetry } from "@/lib/exam-server";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function GET() {
 
   try {
     await ensureTables();
-    const rows = await db.select().from(submissions).orderBy(desc(submissions.createdAt));
+    const rows = await withRetry(() => db.select().from(submissions).orderBy(desc(submissions.createdAt)));
     const exam = await loadExamFull();
 
     return NextResponse.json(
@@ -34,7 +35,7 @@ export async function GET() {
     );
   } catch (err) {
     console.error("results failed", err);
-    return NextResponse.json({ error: "تعذّر تحميل النتائج" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر تحميل النتائج", detail: describeError(err) }, { status: 500 });
   }
 }
 

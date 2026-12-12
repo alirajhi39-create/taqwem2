@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { ensureTables } from "@/db/ensure";
 import { submissions } from "@/db/schema";
 import { SECTIONS, normalizeName, type Answers } from "@/lib/exam";
-import { loadExamFull } from "@/lib/exam-server";
+import { loadExamFull, withRetry } from "@/lib/exam-server";
 
 export const dynamic = "force-dynamic";
 
@@ -64,11 +64,13 @@ export async function POST(req: Request) {
         ? Math.max(0, Math.min(Math.round(b.durationSeconds), 6 * 60 * 60))
         : 0;
 
-    const existing = await db
-      .select({ id: submissions.id })
-      .from(submissions)
-      .where(and(eq(submissions.section, section), sql`lower(${submissions.studentName}) = lower(${name})`))
-      .limit(1);
+    const existing = await withRetry(() =>
+      db
+        .select({ id: submissions.id })
+        .from(submissions)
+        .where(and(eq(submissions.section, section), sql`lower(${submissions.studentName}) = lower(${name})`))
+        .limit(1),
+    );
 
     if (existing.length > 0) {
       return NextResponse.json(

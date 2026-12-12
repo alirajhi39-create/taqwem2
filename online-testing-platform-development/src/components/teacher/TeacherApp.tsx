@@ -36,6 +36,7 @@ export default function TeacherApp() {
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState("");
   const [lastLoad, setLastLoad] = useState<string>("");
+  const [errorDetail, setErrorDetail] = useState("");
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -50,13 +51,17 @@ export default function TeacherApp() {
         setStatus("login");
         return;
       }
-      if (!res.ok) throw new Error("failed");
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
+        throw new Error(j.detail ?? j.error ?? "failed");
+      }
       const data = (await res.json()) as { submissions: RawSubmission[]; exam: ExamFull };
       setSubs(data.submissions);
       setExam(data.exam);
       setLastLoad(new Date().toISOString());
       setStatus("ready");
-    } catch {
+    } catch (e) {
+      setErrorDetail(e instanceof Error ? e.message : "");
       if (!silent) setStatus((s) => (s === "ready" ? s : "error"));
       else showToast("تعذّر تحديث البيانات");
     } finally {
@@ -191,6 +196,11 @@ export default function TeacherApp() {
         <div className="max-w-sm rounded-3xl bg-white p-8 text-center shadow-xl">
           <p className="text-lg font-extrabold text-slate-900">تعذّر تحميل البيانات</p>
           <p className="mt-2 text-sm text-slate-500">تحقق من الاتصال بالإنترنت وبقاعدة البيانات ثم أعد المحاولة.</p>
+          {errorDetail && (
+            <p dir="ltr" className="mt-3 break-words rounded-lg bg-slate-100 p-2 text-start text-[11px] leading-5 text-slate-500">
+              {errorDetail}
+            </p>
+          )}
           <button onClick={() => void load()} className="mt-5 rounded-xl bg-teal-700 px-6 py-2.5 font-bold text-white hover:bg-teal-800">
             إعادة المحاولة
           </button>
