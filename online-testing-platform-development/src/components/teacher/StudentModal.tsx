@@ -9,11 +9,13 @@ export default function StudentModal({
   exam,
   onClose,
   onPrint,
+  onEdit,
 }: {
   s: Scored;
   exam: ExamFull;
   onClose: () => void;
   onPrint: () => void;
+  onEdit: () => void;
 }) {
   return (
     <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-slate-900/55 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" onClick={onClose}>
@@ -99,6 +101,9 @@ export default function StudentModal({
         <div className="flex gap-2 border-t border-slate-100 p-4">
           <button onClick={onPrint} className="flex-1 rounded-xl bg-teal-700 px-4 py-3 font-extrabold text-white hover:bg-teal-800">
             طباعة / حفظ PDF
+          </button>
+          <button onClick={onEdit} className="rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 font-bold text-amber-900 hover:bg-amber-100">
+            تعديل الاسم والشعبة
           </button>
           <button onClick={onClose} className="rounded-xl border-2 border-slate-200 px-5 py-3 font-bold text-slate-700 hover:bg-slate-50">
             إغلاق

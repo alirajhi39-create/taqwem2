@@ -6,9 +6,11 @@ import { BookIcon } from "@/components/SchoolHeader";
 import { analyze, formatDuration, scoreSubmission, type RawSubmission, type Scored } from "@/lib/analysis";
 import { DEFAULT_INFO, DEFAULT_SETTINGS, type ExamFull, type ExamSummary } from "@/lib/exam";
 import ExamSwitcher from "./ExamSwitcher";
+import EditStudentModal from "./EditStudentModal";
 import InfoTab from "./InfoTab";
 import OverviewTab from "./OverviewTab";
-import { PrintReport, PrintStudent } from "./PrintViews";
+import GradesModal from "./GradesModal";
+import { PrintGrades, PrintReport, PrintStudent, type GradesSort } from "./PrintViews";
 import QuestionManager from "./QuestionManager";
 import QuestionsTab from "./QuestionsTab";
 import ResultsTab from "./ResultsTab";
@@ -18,7 +20,7 @@ import { fmtDate } from "./ui";
 type Status = "loading" | "login" | "ready" | "error";
 type Tab = "overview" | "results" | "questions" | "manage" | "info";
 type Filter = string; // "all" أو اسم شعبة
-type PrintMode = { kind: "report" } | { kind: "student"; id: number };
+type PrintMode = { kind: "report" } | { kind: "student"; id: number } | { kind: "grades"; section: string | null };
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "نظرة عامة" },
@@ -44,6 +46,9 @@ export default function TeacherApp() {
   const [tab, setTab] = useState<Tab>("overview");
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<Scored | null>(null);
+  const [editing, setEditing] = useState<Scored | null>(null);
+  const [gradesOpen, setGradesOpen] = useState(false);
+  const [gradesSort, setGradesSort] = useState<GradesSort>("name");
   const [printMode, setPrintMode] = useState<PrintMode>({ kind: "report" });
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState("");
@@ -130,6 +135,22 @@ export default function TeacherApp() {
   const analysisAll = useMemo(() => analyze(scoredAll, exam), [scoredAll, exam]);
 
   const filterLabel = filter === "all" ? "جميع الشعب" : `شعبة ${filter}`;
+  // الشعب التي ستُطبع في كشف الدرجات: شعبة محددة، أو كل الشعب التي فيها نتائج (كل شعبة في صفحة مستقلة)
+  const gradesSections = useMemo(
+    () =>
+      sectionList.map((name) => {
+        const st = analysisAll.sections.find((x) => x.section === name);
+        return { name, count: st?.count ?? 0, mean: st?.mean ?? 0 };
+      }),
+    [sectionList, analysisAll],
+  );
+  const printGradesList =
+    printMode.kind === "grades"
+      ? printMode.section
+        ? [printMode.section]
+        : gradesSections.filter((s) => s.count > 0).map((s) => s.name)
+      : [];
+
   const printStudent = printMode.kind === "student" ? scoredAll.find((s) => s.id === printMode.id) : undefined;
 
   function doPrint(mode: PrintMode, fileTitle: string) {
@@ -277,6 +298,12 @@ export default function TeacherApp() {
                 تصدير Excel
               </button>
               <button
+                onClick={() => setGradesOpen(true)}
+                className="rounded-xl border-2 border-teal-700 px-3 py-2 text-xs font-extrabold text-teal-800 hover:bg-teal-50"
+              >
+                كشف الدرجات PDF
+              </button>
+              <button
                 onClick={() => doPrint({ kind: "report" }, `تقرير-تحليل-الاختبار-${filterLabel}`)}
                 className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-teal-700/25 hover:bg-teal-800"
               >
@@ -352,6 +379,8 @@ export default function TeacherApp() {
                 parts={exam.parts}
                 totalMarks={exam.totalMarks}
                 onView={setSelected}
+                onGrades={() => setGradesOpen(true)}
+                onEdit={setEditing}
                 onPrint={(s) => doPrint({ kind: "student", id: s.id }, `نتيجة-${s.name}`)}
                 onDelete={removeOne}
               />
@@ -381,6 +410,35 @@ export default function TeacherApp() {
             exam={exam}
             onClose={() => setSelected(null)}
             onPrint={() => doPrint({ kind: "student", id: selected.id }, `نتيجة-${selected.name}`)}
+            onEdit={() => setEditing(scoredAll.find((x) => x.id === selected.id) ?? selected)}
+          />
+        )}
+
+        {gradesOpen && (
+          <GradesModal
+            sections={gradesSections}
+            totalMarks={exam.totalMarks}
+            sort={gradesSort}
+            onSort={setGradesSort}
+            onClose={() => setGradesOpen(false)}
+            onPrint={(section) => {
+              setGradesOpen(false);
+              doPrint({ kind: "grades", section }, `كشف-درجات-${exam.info.subject}-${section ? `شعبة-${section}` : "كل-الشعب"}`);
+            }}
+          />
+        )}
+
+        {editing && (
+          <EditStudentModal
+            key={editing.id}
+            student={editing}
+            sections={exam.info.sections}
+            onClose={() => setEditing(null)}
+            onSaved={(name) => {
+              setEditing(null);
+              showToast(`تم تعديل بيانات «${name}» ✓`);
+              void load(true);
+            }}
           />
         )}
 
@@ -391,7 +449,9 @@ export default function TeacherApp() {
 
       {/* نسخة الطباعة (تظهر فقط عند الطباعة / حفظ PDF) */}
       <div className="print-only">
-        {printMode.kind === "student" && printStudent ? (
+        {printMode.kind === "grades" ? (
+          <PrintGrades exam={exam} scored={scoredAll} sections={printGradesList} stats={analysisAll.sections} sort={gradesSort} />
+        ) : printMode.kind === "student" && printStudent ? (
           <PrintStudent s={printStudent} exam={exam} />
         ) : (
           <PrintReport a={analysis} all={analysisAll} scored={scored} exam={exam} filterLabel={filterLabel} />

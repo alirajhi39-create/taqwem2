@@ -12,6 +12,8 @@ export default function ResultsTab({
   parts,
   totalMarks,
   onView,
+  onGrades,
+  onEdit,
   onPrint,
   onDelete,
 }: {
@@ -19,6 +21,8 @@ export default function ResultsTab({
   parts: Part[];
   totalMarks: number;
   onView: (s: Scored) => void;
+  onGrades: () => void;
+  onEdit: (s: Scored) => void;
   onPrint: (s: Scored) => void;
   onDelete: (s: Scored) => void;
 }) {
@@ -63,6 +67,9 @@ export default function ResultsTab({
           className="min-w-0 flex-1 rounded-xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-teal-600"
         />
         <span className="text-sm font-semibold text-slate-500">{rows.length} نتيجة</span>
+        <button onClick={onGrades} className="rounded-xl border-2 border-teal-700 px-3 py-2 text-xs font-extrabold text-teal-800 hover:bg-teal-50">
+          كشف الدرجات PDF
+        </button>
       </div>
 
       <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
@@ -120,6 +127,9 @@ export default function ResultsTab({
                   <div className="flex items-center justify-center gap-1">
                     <button onClick={() => onView(s)} className="rounded-lg bg-teal-50 px-2.5 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100">
                       تفاصيل
+                    </button>
+                    <button onClick={() => onEdit(s)} title="تعديل الاسم والشعبة" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100">
+                      تعديل
                     </button>
                     <button onClick={() => onPrint(s)} title="طباعة تقرير الطالب" className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200">
                       طباعة

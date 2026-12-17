@@ -348,3 +348,115 @@ export function PrintStudent({ s, exam }: { s: Scored; exam: ExamFull }) {
     </div>
   );
 }
+
+export type GradesSort = "name" | "score";
+
+/**
+ * كشف درجات الطلاب لكل شعبة في صفحة (أو صفحات) مستقلة.
+ * الشعبة التالية تبدأ دائماً في صفحة جديدة، وترويسة الجدول تتكرر عند امتداد الشعبة لأكثر من صفحة.
+ */
+export function PrintGrades({
+  exam,
+  scored,
+  sections,
+  stats,
+  sort,
+}: {
+  exam: ExamFull;
+  scored: Scored[];
+  sections: string[];
+  stats: Analysis["sections"];
+  sort: GradesSort;
+}) {
+  const compact = exam.parts.length > 4;
+  const partLabel = (ordinal: string, i: number) => (compact ? `س${i + 1}` : ordinal);
+
+  return (
+    <div className="text-[12px] text-slate-900">
+      {sections.map((sec, si) => {
+        const list = scored
+          .filter((s) => s.section === sec)
+          .sort((a, b) =>
+            sort === "score"
+              ? b.total - a.total || a.name.localeCompare(b.name, "ar")
+              : a.name.localeCompare(b.name, "ar"),
+          );
+        const st = stats.find((x) => x.section === sec);
+
+        return (
+          <section key={sec}>
+            {si > 0 && <div className="page-break" />}
+            <PrintHeader title="كشف درجات الطلاب" subtitle={`${exam.info.examTitle} — شعبة ${sec}`} info={exam.info} />
+
+            <table className="avoid-break mb-3 w-full">
+              <tbody>
+                <tr>
+                  {[
+                    ["الشعبة", sec],
+                    ["عدد الطلاب", list.length],
+                    ["المتوسط", st ? `${fmt(st.mean)} / ${exam.totalMarks}` : "—"],
+                    ["أعلى درجة", st ? st.max : "—"],
+                    ["أدنى درجة", st ? st.min : "—"],
+                    ["نسبة النجاح", st ? `${fmt(st.passRate, 0)}٪` : "—"],
+                  ].map(([l, v]) => (
+                    <td key={String(l)} className="border border-slate-400 px-2 py-1.5 text-center align-top">
+                      <div className="text-[10px] text-slate-500">{l}</div>
+                      <div className="mt-0.5 text-sm font-extrabold">
+                        <span className="ltr-num">{v}</span>
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className={th} style={{ width: "5%" }}>
+                    م
+                  </th>
+                  <th className={th} style={{ width: "33%" }}>
+                    اسم الطالب
+                  </th>
+                  {exam.parts.map((p, i) => (
+                    <th key={p.part} className={th} style={{ width: `${(34 / Math.max(1, exam.parts.length)).toFixed(2)}%` }}>
+                      {partLabel(p.ordinal, i)} ({p.marks})
+                    </th>
+                  ))}
+                  <th className={th} style={{ width: "11%" }}>
+                    المجموع ({exam.totalMarks})
+                  </th>
+                  <th className={th} style={{ width: "7%" }}>
+                    ٪
+                  </th>
+                  <th className={th} style={{ width: "10%" }}>
+                    التقدير
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((s, i) => (
+                  <tr key={s.id}>
+                    <td className={td}>{i + 1}</td>
+                    <td className={td + " text-start font-semibold"}>{s.name}</td>
+                    {exam.parts.map((p) => (
+                      <td key={p.part} className={td}>
+                        {s.partEarned[p.part] ?? 0}
+                      </td>
+                    ))}
+                    <td className={td + " font-extrabold"}>{s.total}</td>
+                    <td className={td}>{fmt(s.percent, 0)}٪</td>
+                    <td className={td}>{s.grade.label}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <SignatureBlock teacher={exam.info.teacher} />
+          </section>
+        );
+      })}
+    </div>
+  );
+}
